@@ -2,11 +2,13 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import express, { type Request, type Response } from "express";
 import { withApiKey } from "./context";
 import { ApiError } from "./client";
 import { TOOLS } from "./tools";
 import { annotationsFor } from "./tools/annotations";
+import { OUTPUT_SCHEMAS } from "./tools/output-schemas";
 
 // dist/index.js sits one level below package.json, in the repo and in the npm tarball.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -40,17 +42,34 @@ function buildServer(): McpServer {
     instructions: INSTRUCTIONS,
   });
 
+  // registerTool's generics infer the result type from the schemas, which TypeScript gives up on at this size
+  // (TS2589); the schemas are still checked at runtime by the SDK.
+  const register = server.registerTool.bind(server) as unknown as (
+    name: string,
+    config: Record<string, unknown>,
+    cb: (args: Record<string, unknown>) => Promise<CallToolResult>,
+  ) => unknown;
+
   for (const tool of TOOLS) {
-    server.tool(
+    // Read tools also declare the shape of what they return and send it as
+    // structuredContent (DEV-15910), so an agent can read the result field by
+    // field. The text content stays for clients that only read text.
+    const outputSchema = OUTPUT_SCHEMAS[tool.name];
+    register(
       tool.name,
-      tool.description,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      tool.schema as any,
-      annotationsFor(tool.name),
+      {
+        description: tool.description,
+        inputSchema: tool.schema,
+        ...(outputSchema ? { outputSchema } : {}),
+        annotations: annotationsFor(tool.name),
+      },
       async (args: Record<string, unknown>) => {
         try {
           const result = await tool.handler(args);
-          return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
+          const content = [{ type: "text" as const, text: JSON.stringify(result, null, 2) }];
+          return outputSchema && result && typeof result === "object" && !Array.isArray(result)
+            ? { content, structuredContent: result as Record<string, unknown> }
+            : { content };
         } catch (e) {
           // Surface the API's own message rather than a stack trace — an agent
           // can usually act on "domain not verified" but not on a bare 403.
