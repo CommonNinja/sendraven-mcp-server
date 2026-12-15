@@ -117,6 +117,15 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   resume_broadcast: send("Resume paused campaign"),
   pick_broadcast_winner: send("Pick A/B test winner"),
   delete_broadcast: destroy("Delete campaign"),
+  // An AI generation that saves a draft: nothing is sent and nothing is
+  // published (a generated draft has no web version unless one is turned on).
+  // It uses up an AI allowance, which is why the description says so.
+  generate_campaign: write("Generate campaign draft with AI"),
+
+  // Brand kit
+  get_brand_kit: read("Get brand kit"),
+  // colors and fonts replace the lists they are given: an overwrite.
+  update_brand_kit: destroy("Update brand kit", { idempotentHint: true }),
 
   // Automations
   list_automations: read("List automations"),

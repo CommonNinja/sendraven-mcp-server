@@ -2,15 +2,26 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import express, { type Request, type Response } from "express";
 import { withApiKey } from "./context";
 import { ApiError } from "./client";
 import { TOOLS } from "./tools";
 import { annotationsFor } from "./tools/annotations";
+import { OUTPUT_SCHEMAS } from "./tools/output-schemas";
 
 // dist/index.js sits one level below package.json, in the repo and in the npm tarball.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const PACKAGE_VERSION: string = require("../package.json").version;
+
+const INSTRUCTIONS = [
+  "SendRaven is email infrastructure for AI agents: send transactional email, run campaigns and automations, and read replies as threads, all under one API key.",
+  "Sending needs a verified domain: list_sending_domains first, and add_sending_domain then verify_sending_domain if there is none.",
+  "One email: send_email (or send_template_email). Replies: list_threads to find conversations, get_thread to read one with quoted history removed, reply_to_message to answer inside the same thread, mark_thread_handled when done.",
+  "Many recipients: use audiences and segments with create_broadcast, preview_broadcast, then send_broadcast. Never loop send_email over a list.",
+  "The key may carry a daily send limit, a recipient allowlist or requires_approval; a held send shows in list_pending_approvals for a person to release. Do not try to work around these limits.",
+  "Docs: https://sendraven.ai/llms.txt",
+].join("\n\n");
 
 /**
  * A server instance for one caller.
@@ -26,19 +37,39 @@ function buildServer(): McpServer {
     // Read from the package, so the version a client sees is the one published.
     // It was a literal "0.1.0" from the first release to 0.4.12.
     version: PACKAGE_VERSION,
+  }, {
+    // Sent on initialize; agents read it before picking a tool (DEV-15910).
+    instructions: INSTRUCTIONS,
   });
 
+  // registerTool's generics infer the result type from the schemas, which TypeScript gives up on at this size
+  // (TS2589); the schemas are still checked at runtime by the SDK.
+  const register = server.registerTool.bind(server) as unknown as (
+    name: string,
+    config: Record<string, unknown>,
+    cb: (args: Record<string, unknown>) => Promise<CallToolResult>,
+  ) => unknown;
+
   for (const tool of TOOLS) {
-    server.tool(
+    // Read tools also declare the shape of what they return and send it as
+    // structuredContent (DEV-15910), so an agent can read the result field by
+    // field. The text content stays for clients that only read text.
+    const outputSchema = OUTPUT_SCHEMAS[tool.name];
+    register(
       tool.name,
-      tool.description,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      tool.schema as any,
-      annotationsFor(tool.name),
+      {
+        description: tool.description,
+        inputSchema: tool.schema,
+        ...(outputSchema ? { outputSchema } : {}),
+        annotations: annotationsFor(tool.name),
+      },
       async (args: Record<string, unknown>) => {
         try {
           const result = await tool.handler(args);
-          return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
+          const content = [{ type: "text" as const, text: JSON.stringify(result, null, 2) }];
+          return outputSchema && result && typeof result === "object" && !Array.isArray(result)
+            ? { content, structuredContent: result as Record<string, unknown> }
+            : { content };
         } catch (e) {
           // Surface the API's own message rather than a stack trace — an agent
           // can usually act on "domain not verified" but not on a bare 403.

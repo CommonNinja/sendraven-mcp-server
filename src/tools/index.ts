@@ -34,6 +34,7 @@ import {
 import { getThreadTool, listThreadsTool, markThreadHandledTool, replyToMessageTool } from "./threads";
 import { listTemplatesTool, renderTemplateTool, saveTemplateTool, sendTemplateTool } from "./templates";
 import { deleteMediaTool, listMediaTool, uploadMediaTool } from "./media";
+import { generateCampaignTool, getBrandKitTool, updateBrandKitTool } from "./brand-kit";
 import { decideApprovalTool, listApprovalsTool } from "./approvals";
 import {
   createAutomationTool,
@@ -117,6 +118,9 @@ export const TOOLS: ToolDef[] = [
   pickBroadcastWinnerTool,
   resumeBroadcastTool,
   deleteBroadcastTool,
+  generateCampaignTool,
+  getBrandKitTool,
+  updateBrandKitTool,
   listThreadsTool,
   getThreadTool,
   replyToMessageTool,
