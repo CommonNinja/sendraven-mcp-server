@@ -46,6 +46,7 @@ const TOOL_ROUTES: Record<string, string> = {
   list_topics: "/v1/topics",
   list_forms: "/v1/forms",
   list_media: "/v1/media",
+  get_brand_kit: "/v1/brand-kit",
   list_conversion_goals: "/v1/conversion-goals",
   list_webhooks: "/v1/webhook-endpoints",
   list_pending_approvals: "/v1/approvals",
