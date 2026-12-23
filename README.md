@@ -1,5 +1,7 @@
 # @sendraven/mcp
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-commonninja-sendraven-mcp-server-ed87ea14/badge.svg)](https://www.tensorblock.co/mcp/servers/github-commonninja-sendraven-mcp-server-ed87ea14)
+
 The [SendRaven](https://sendraven.ai) MCP server. Send email, read replies as
 threads, run campaigns and automations, and decide approvals, from any client
 that speaks the Model Context Protocol.
